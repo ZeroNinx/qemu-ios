@@ -18,11 +18,12 @@ concurrency:
 
 jobs:
   guest-package:
-    # Compatibility test: use macOS 15's default Xcode and validate every legacy link.
-    runs-on: macos-15
+    # Xcode 27.1's linker emits the lazy binds needed by the legacy link rewrite.
+    runs-on: xcode-27
     timeout-minutes: 120
     env:
       GH_TOKEN: ${{ github.token }}
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
     steps:
       - uses: actions/checkout@v5
 
