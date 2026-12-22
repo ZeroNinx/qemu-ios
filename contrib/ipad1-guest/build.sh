@@ -57,10 +57,3 @@ link6 -dylib "$OUT/it_msmquiet.dylib" "$OUT/it_msmquiet.o" -undefined dynamic_lo
 rm -f "$OUT/it_msmquiet.o"
 "${LDID:-ldid}" -S "$OUT/it_msmquiet.dylib"
 file "$OUT/it_msmquiet.dylib"
-# it_pushalert.dylib: jailbroken SpringBoard's missing-APS-identity alert.
-cc6 "$HERE/../it-pushalert/it_pushalert.c" "$OUT/it_pushalert.o"
-link6 -dylib "$OUT/it_pushalert.dylib" "$OUT/it_pushalert.o" -undefined dynamic_lookup \
-    -install_name /usr/local/lib/it_pushalert.dylib
-rm -f "$OUT/it_pushalert.o"
-"${LDID:-ldid}" -S "$OUT/it_pushalert.dylib"
-file "$OUT/it_pushalert.dylib"
