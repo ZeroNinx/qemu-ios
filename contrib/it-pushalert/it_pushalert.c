@@ -16,11 +16,11 @@ extern int open(const char *path, int flags, ...);
 extern long write(int fd, const void *buf, unsigned long n);
 extern int close(int fd);
 
-static ID deny_identity_alert(ID self, ID selector, ID application)
+static ID deny_identity_alert(ID self, ID cmd, ID application)
 {
     static int noted;
     (void)self;
-    (void)selector;
+    (void)cmd;
     (void)application;
     if (!noted) {
         static const char line[] = "it_pushalert: hid the missing APS identity alert\n";
