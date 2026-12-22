@@ -99,6 +99,9 @@ done
 for t in it_pbd it_prefs it_msmquiet.dylib it_seal it_keybag it_gltest; do
     stage ipad-guest-tools "$G/ipad1-guest/$t"
 done
+lipo -create "$C/it-pushalert/it_pushalert.dylib" "$G/ipad1-guest/it_pushalert.dylib" \
+    -output "$G/it_pushalert-fat.dylib"
+stage ipad-guest-tools "$G/it_pushalert-fat.dylib" it_pushalert.dylib
 # armv7 on 3.0 (dyld without LC_DYLD_INFO_ONLY): the same, legacy-linked, as <name>-legacy (SystemEdits picks them)
 for t in it_pbd it_prefs it_seal; do
     stage ipad-guest-tools "$G/ipad1-guest-legacy/$t" "$t-legacy"
