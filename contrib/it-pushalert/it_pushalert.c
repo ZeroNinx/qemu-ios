@@ -3,10 +3,12 @@
  *
  * Locally activated emulated devices have no Apple APS identity. Apps that
  * register for remote notifications otherwise reopen this alert indefinitely.
- * Keep alert construction intact and suppress only activation: some callers
- * require a real object, so returning nil from the initializer is unsafe.
+ * The dedicated class keeps normal permission and settings alerts untouched.
  */
 typedef void *ID;
+
+static ID (*message)(ID, ID, ...);
+static ID (*selector)(const char *);
 
 extern void *dlopen(const char *path, int mode);
 extern void *dlsym(void *handle, const char *name);
@@ -14,11 +16,12 @@ extern int open(const char *path, int flags, ...);
 extern long write(int fd, const void *buf, unsigned long n);
 extern int close(int fd);
 
-static void suppress_activation(ID self, ID cmd)
+static ID deny_identity_alert(ID self, ID cmd, ID application)
 {
     static int noted;
     (void)self;
     (void)cmd;
+    (void)application;
     if (!noted) {
         static const char line[] = "it_pushalert: hid the missing APS identity alert\n";
         int fd = open("/dev/console", 1);
@@ -28,22 +31,31 @@ static void suppress_activation(ID self, ID cmd)
         }
         noted = 1;
     }
+    if (self && message && selector) {
+        message(self, selector("release"));
+    }
+    return (ID)0;
 }
 
 __attribute__((constructor)) static void install(void)
 {
     void *objc = dlopen("/usr/lib/libobjc.dylib", 1);
     ID (*getClass)(const char *) = (ID (*)(const char *))dlsym(objc, "objc_getClass");
-    ID (*selector)(const char *) = (ID (*)(const char *))dlsym(objc, "sel_registerName");
-    ID (*replaceMethod)(ID, ID, ID, const char *) =
-        (ID (*)(ID, ID, ID, const char *))dlsym(objc, "class_replaceMethod");
-    ID cls;
+    ID (*instanceMethod)(ID, ID) = (ID (*)(ID, ID))dlsym(objc, "class_getInstanceMethod");
+    ID (*setImplementation)(ID, ID) = (ID (*)(ID, ID))dlsym(objc, "method_setImplementation");
+    ID cls, method;
 
-    if (!getClass || !selector || !replaceMethod) {
+    message = (ID (*)(ID, ID, ...))dlsym(objc, "objc_msgSend");
+    selector = (ID (*)(const char *))dlsym(objc, "sel_registerName");
+    if (!getClass || !selector || !message || !instanceMethod || !setImplementation) {
         return;
     }
     cls = getClass("SBRemoteNotificationNeedIdentityAlert");
-    if (cls) {
-        replaceMethod(cls, selector("activate"), (ID)&suppress_activation, "v8@0:4");
+    if (!cls) {
+        return;
+    }
+    method = instanceMethod(cls, selector("initWithApplication:"));
+    if (method) {
+        setImplementation(method, (ID)&deny_identity_alert);
     }
 }
