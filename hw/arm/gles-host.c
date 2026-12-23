@@ -690,7 +690,6 @@ typedef struct {
     bool fb_incomplete;
     GLenum fb_status;
     unsigned draws_recorded;    /* [gles-draw] lines this context has printed */
-    GLuint fb_color_texture;    /* the target's color attachment when it is a texture (host name), ES hosts */
     GLuint feedback_copy;       /* gles_feedback_begin's stand-in texture (host name) */
 
     uint64_t draws;
@@ -3672,8 +3671,7 @@ static void gles_check_fb_complete(void)
  * target (surface:render:420f, then fb-incomplete 0x8cd7). (Suspected first
  * for the Pixel 10's crash in PowerVR's glDrawArrays; the draw record showed
  * that draw's target complete and a feedback loop instead: gles_feedback_begin.)
- * It also notes the target's color texture for gles_feedback_begin. A complete
- * target costs nothing extra (the check only runs when the target changed); an
+ * A complete target costs nothing extra (the check only runs when the target changed); an
  * incomplete one is asked again at every draw, so a stale answer can only let a
  * draw through, never drop a valid one.
  */
@@ -3686,26 +3684,6 @@ static bool gles_draw_target_ok(const char *what, uint32_t mode, uint32_t count)
         gh.fb_dirty = false;
         gh.fb_status = st;
         gh.fb_incomplete = st != GL_FRAMEBUFFER_COMPLETE;
-        gh.fb_color_texture = 0;
-        if (gh.api_version == 2 && !gh.fb_incomplete && gles_host_fbo(gh.bound_framebuffer)) {
-            GLint type = 0, name = 0;
-
-            glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                                                  GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &type);
-            if (type == GL_TEXTURE) {
-                GLint level = 0;
-
-                glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                                                      GL_FRAMEBUFFER_ATTACHMENT_TEXTURE_LEVEL, &level);
-                /* gles_feedback_begin copies level 0: a draw into another
-                 * level that samples the same texture is left as it was. */
-                if (level == 0) {
-                    glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                                                          GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &name);
-                }
-            }
-            gh.fb_color_texture = name;
-        }
         if (gh.fb_incomplete && gles_refuse("fb-incomplete:0x%x", st)) {
             fprintf(stderr, "[gles] DRAWING INTO INCOMPLETE framebuffer %u (host %u, "
                     "status 0x%x) -- this draw produces nothing\n",
