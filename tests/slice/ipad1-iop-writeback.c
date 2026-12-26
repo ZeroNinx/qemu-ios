@@ -58,6 +58,8 @@ static bool ipod_touch_fmss_io_failed(void) { return false; }
 static bool ipod_touch_nor_io_failed(void) { return false; }
 static bool nand_image_io_failed(void) { return false; }
 #include <stdio.h>
+typedef int NANDDisk;
+static int nand_disk_sync(NANDDisk *disk) { return *disk; }
 /* The production state is a named struct, used through a typedef in QOM. */
 typedef struct S5L8930IOPState S5L8930IOPState;
 #include "state.h"
@@ -69,6 +71,15 @@ int main(void) {
     page_backend = &page; bitmap_backend = &owner;
     S5L8930IOPState s = {0};
     for (int b = 0; b < NAND_BUSES; b++) for (int c = 0; c < NAND_CES; c++) s.chip_fd[b][c] = s.ovl_fd[b][c] = -1;
+    /* A container sync failure must also prevent a clean shutdown. */
+    NANDDisk disk = -EIO;
+    s.disk = &disk;
+    iop_vm_state(&s, false, 0);
+    assert(qemu_ios_ui_storage_failed());
+    s.disk = NULL;
+    iop_storage_failed = false;
+    errors = 0;
+
     s.pages_per_ce = 64; s.page_stride = 1;
     s.overlay_dir = "overlay";
     s.ovl[0][0] = &page; s.dirty[0][0] = bitmap; s.ownership[0][0] = &owner; s.ownership_pending[0][0] = true;

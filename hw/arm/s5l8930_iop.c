@@ -273,6 +273,7 @@ struct S5L8930IOPState {
     bool ownership_pending[NAND_BUSES][NAND_CES];
     uint8_t *dirty[NAND_BUSES][NAND_CES];   /* ownership, written as it grows; flushed at stop */
     bool dirty_mapped[NAND_BUSES][NAND_CES];   /* dirty[] maps the .dirty file (POSIX hosts) */
+    DeviceState *cdma;
     NANDDisk *disk;         /* a container (nand-image.h): every chip in it, the arrays above unused */
     uint32_t page_stride;       /* store geometry: page + spare bytes */
     uint32_t store_page_bytes;
@@ -1817,6 +1818,9 @@ static void s5l8930_iop_realize(DeviceState *dev, Error **errp)
         s->disk = nand_disk_open(dev, s->nand_dir, s->overlay_dir, NAND_BUSES * ce_per_bus, s->page_stride, ppb,
                                  blocks, errp);
         if (s->disk) {
+            if (s->cdma) {
+                nand_disk_enable_unlocked_io(s->disk, &s->cdma->mem_reentrancy_guard);
+            }
             s->vm_state_entry = qemu_add_vm_change_state_handler(iop_vm_state, s);
         }
         return;
@@ -2017,6 +2021,7 @@ static const Property s5l8930_iop_properties[] = {
     DEFINE_PROP_UINT8("nand-ce-mask", S5L8930IOPState, nand_ce_mask, 0xf),
     DEFINE_PROP_STRING("nand", S5L8930IOPState, nand_dir),
     DEFINE_PROP_STRING("nand-overlay", S5L8930IOPState, overlay_dir),
+    DEFINE_PROP_LINK("cdma", S5L8930IOPState, cdma, TYPE_S5L8930_CDMA, DeviceState *),
     DEFINE_PROP_LINK("sdio", S5L8930IOPState, sdio, TYPE_DEVICE, DeviceState *),
     DEFINE_PROP_LINK("core", S5L8930IOPState, core, TYPE_DEVICE, DeviceState *),
     DEFINE_PROP_BOOL("fw-size-mask", S5L8930IOPState, fw_size_mask, false),

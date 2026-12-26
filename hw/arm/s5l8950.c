@@ -8,7 +8,6 @@
  */
 #include "qemu/osdep.h"
 #include "migration/vmstate.h"
-#include "hw/arm/nand-image.h"
 #include "hw/arm/ios-boot-args.h"
 #include "qapi/error.h"
 #include "qemu/error-report.h"
@@ -2036,10 +2035,8 @@ static void a6_init(MachineState *machine)
     DeviceState *modem_uart = NULL;
     s->restore_fd = -1;
     gles_host_set_a6(true);
-    /* Opt-ins measured on this board only (docs/PERFORMANCE.md in the app repo): the inline TLB shootdown, page
-     * file I/O without the BQL for the IOP. */
+    /* Inline TLB shootdown measured on this board (docs/PERFORMANCE.md in the app repo). */
     tlb_shootdown_board = true;
-    nand_disk_unlocked_io = true;
     {
         /* The indirect-branch caches in the two AP cores' shared TBs (with indirect-cache=on); LT_IBTC_PARALLEL=off. */
         const char *v = getenv("LT_IBTC_PARALLEL");
@@ -2432,6 +2429,7 @@ static void a6_init(MachineState *machine)
                            qemu_allocate_irq(a6_uart_rxdma, kick, 0));
     }
     DeviceState *nand_store = qdev_new(TYPE_S5L8930_IOP);
+    object_property_set_link(OBJECT(nand_store), "cdma", OBJECT(cdma), &error_abort);
     if (s->nand)
         qdev_prop_set_string(nand_store, "nand", s->nand);
     if (s->nand_overlay)

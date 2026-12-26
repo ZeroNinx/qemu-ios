@@ -14,6 +14,7 @@
 #ifndef HW_ARM_NAND_IMAGE_H
 #define HW_ARM_NAND_IMAGE_H
 
+#include "qemu/mem-reentrancy.h"
 #include "system/block-backend.h"
 
 #define NAND_IMAGE_FORMAT "nand-xor-blank-v2"
@@ -83,12 +84,12 @@ bool nand_disk_is_container(const char *dir);
  * blocks of `pages_per_block` records of `stride` bytes. */
 NANDDisk *nand_disk_open(DeviceState *owner, const char *dir, const char *overlay_dir, unsigned chips,
                          uint32_t stride, uint32_t pages_per_block, uint32_t blocks_per_chip, Error **errp);
+/* Allow direct page I/O without the BQL outside the controller's guarded MMIO. */
+void nand_disk_enable_unlocked_io(NANDDisk *d, const MemReentrancyGuard *guard);
 /* Where chip `chip`'s record `page` starts in the disk. */
 uint64_t nand_disk_record(NANDDisk *d, unsigned chip, uint32_t page);
 /* `len` bytes at `offset`: 0 or -errno. */
 int nand_disk_read(NANDDisk *d, uint64_t offset, uint32_t len, void *buf);
-/* A board opts in to page file I/O without the BQL (nand-image.c, LT_NAND_IO_UNLOCKED). */
-extern bool nand_disk_unlocked_io;
 int nand_disk_write(NANDDisk *d, uint64_t offset, uint32_t len, const void *buf);
 /* The whole erase block reads as zeros; its clusters are freed. 0 or -errno. */
 int nand_disk_erase(NANDDisk *d, unsigned chip, uint32_t block);

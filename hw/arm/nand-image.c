@@ -384,6 +384,7 @@ int nand_image_erase(NANDImage *n, unsigned chip, uint32_t block)
 #define NAND_DISK_CLUSTER   65536
 
 struct NANDDisk {
+    const MemReentrancyGuard *io_guard;
     BlockBackend *blk;                  /* the overlay; its backing is the system image */
     BlockDriverState *top_file;         /* the overlay's host file, as block status names it */
     BlockDriverState *base_file;        /* the system image's */
@@ -795,8 +796,10 @@ static int nand_disk_pio(int fd, void *buf, uint32_t len, uint64_t offset, bool 
 }
 #endif
 
-/* Set by a board whose NAND firmware runs on a vCPU beside other busy ones (the A6). */
-bool nand_disk_unlocked_io;
+void nand_disk_enable_unlocked_io(NANDDisk *d, const MemReentrancyGuard *guard)
+{
+    d->io_guard = guard;
+}
 
 #ifndef _WIN32
 /*
@@ -806,7 +809,8 @@ bool nand_disk_unlocked_io;
  * under the BQL, and the block layer's paths (misses, allocating programs, erases) keep it.
  * LT_NAND_IO_UNLOCKED=off keeps the BQL for the I/O (A/B).
  */
-static int nand_disk_pio_maybe_unlocked(int fd, void *buf, uint32_t len, uint64_t offset, bool write)
+static int nand_disk_pio_maybe_unlocked(const NANDDisk *d, int fd, void *buf, uint32_t len,
+                                        uint64_t offset, bool write)
 {
     static int on = -1;
     int result;
@@ -815,7 +819,10 @@ static int nand_disk_pio_maybe_unlocked(int fd, void *buf, uint32_t len, uint64_
         const char *v = getenv("LT_NAND_IO_UNLOCKED");
         on = !(v && (!strcmp(v, "off") || !strcmp(v, "0")));
     }
-    if (!on || !nand_disk_unlocked_io || !current_cpu || !bql_locked()) {
+    /* An H2FMI FIFO transfer can program a page inside a CDMA register write.
+     * Dropping the BQL there lets another vCPU hit the still-active device
+     * guard and take a guest external abort, even on a different channel. */
+    if (!on || !d->io_guard || !current_cpu || !bql_locked() || d->io_guard->engaged_in_io) {
         return nand_disk_pio(fd, buf, len, offset, write);
     }
     bql_unlock();
@@ -896,7 +903,7 @@ int nand_disk_read(NANDDisk *d, uint64_t offset, uint32_t len, void *buf)
         if (m->kind == NAND_DISK_ZERO) {
             memset(p, 0, n);
         } else {
-            int result = nand_disk_pio_maybe_unlocked(m->kind == NAND_DISK_TOP ? d->top_fd : d->base_fd, p, n,
+            int result = nand_disk_pio_maybe_unlocked(d, m->kind == NAND_DISK_TOP ? d->top_fd : d->base_fd, p, n,
                                                       m->host + offset % NAND_DISK_CLUSTER, false);
 
             if (result < 0) {
@@ -930,8 +937,8 @@ int nand_disk_write(NANDDisk *d, uint64_t offset, uint32_t len, const void *buf)
 
         if (m && m->kind == NAND_DISK_TOP) {
             qatomic_set(&d->pending, true);
-            return nand_disk_pio_maybe_unlocked(d->top_fd, (void *)buf, len, m->host + offset % NAND_DISK_CLUSTER,
-                                                true);
+            return nand_disk_pio_maybe_unlocked(d, d->top_fd, (void *)buf, len,
+                                                m->host + offset % NAND_DISK_CLUSTER, true);
         }
     }
     nand_disk_remap(d);

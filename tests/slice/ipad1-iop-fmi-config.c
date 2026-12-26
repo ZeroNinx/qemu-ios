@@ -27,6 +27,7 @@ typedef int SysBusDevice, MemoryRegion, DeviceState, QEMUTimer, RunState, BlockB
 #define DPRINTF(...) ((void)0)
 #define error_report(...) ((void)0)
 static uint32_t ldl_le_p(const void *p) { uint32_t v; memcpy(&v, p, 4); return v; }
+typedef struct NANDDisk NANDDisk;
 typedef struct S5L8930IOPState S5L8930IOPState;
 #include "state.h"
 };
