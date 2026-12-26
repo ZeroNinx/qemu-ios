@@ -2,7 +2,7 @@
  * The present queued on the GL thread where the frame is read back (the desktop: Linux, Windows and macOS;
  * LT_PRESENT_ASYNC=off for A/B).
  *
- * Without an AHardwareBuffer (gles-host-present-async.c.inc) a present is glFinish, glReadPixels and a copy of the
+ * Without an AHardwareBuffer (gles-host-present-async.c.inc) a present is glReadPixels and a copy of the
  * frame into the guest's surface, and the vCPU waited for all of it inside the GL thread's sync call: in Epic Citadel
  * on an iPhone 5, ~5 ms a frame on a desktop GPU, ~15% of the first AP core's time. Here the vCPU makes the present's
  * checks and resolves the surface's pages through its TLB as a guest store would (plain RAM only, no TLB flags), and

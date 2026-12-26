@@ -5185,8 +5185,9 @@ typedef struct GLESPresentSample {
     unsigned path; /* 0 invalid, 1 mapped surface, 2 readback, 3 test pattern */
 } GLESPresentSample;
 
-/* No clocks when disabled; never sample inside the row loop. Acquire includes
- * GPU completion and mapping. Copy includes per-row platform byte swapping.
+/* No clocks when disabled. Acquire covers mapping or asynchronous submission.
+ * Client reads include GPU completion in readback. Async worker time is
+ * outside the submission interval.
  * These are wall times, including descheduling, not exclusive CPU costs. */
 static void gles_present_mark(GLESPresentSample *s, unsigned phase)
 {
@@ -5534,7 +5535,7 @@ static int gles_present_to_surface_impl(CPUState *cpu, uint32_t base, uint32_t s
         /* Same as the panel present above: read the drawable, not whichever
          * offscreen target the guest left bound. */
         glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, gh.fbo);
-        glFinish();
+        /* The client-memory read below already waits for drawable writes. */
         if (sample) {
             sample->path = 2;
         }
