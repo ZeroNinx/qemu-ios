@@ -82,23 +82,7 @@ struct CPUJumpCacheBank {
     CPUJumpCache cache[TB_JMP_CACHE_CONTEXTS];
 };
 
-/*
- * Give the current cache @jc of @cpu a new indirect-branch context id, so
- * that no site cache filled under the old one matches. Owning vCPU, or with
- * it stopped.
- */
-static inline void tb_jmp_cache_new_ibtc_id(CPUState *cpu, CPUJumpCache *jc)
-{
-    static uint32_t next;
-    uint32_t id;
-
-    do {
-        id = qatomic_fetch_inc(&next) + 1;
-    } while (id == 0);
-    jc->ibtc_id = id;
-    jc->ibtc_inval = qatomic_read(&jc->bank->ibtc_inval);
-    qatomic_set(&cpu->neg.ibtc_ctx, id);
-}
+void tb_jmp_cache_new_ibtc_id(CPUState *cpu, CPUJumpCache *jc);
 
 static inline void tb_jmp_cache_empty(CPUJumpCache *jc)
 {

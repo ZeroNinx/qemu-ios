@@ -698,6 +698,25 @@ void cpu_io_recompile(CPUState *cpu, uintptr_t retaddr)
 #endif /* CONFIG_USER_ONLY */
 
 /*
+ * Give the current cache @jc of @cpu a new indirect-branch context id, so
+ * that no site cache filled under the old one matches. Owning vCPU, or with
+ * it stopped.
+ */
+void tb_jmp_cache_new_ibtc_id(CPUState *cpu, CPUJumpCache *jc)
+{
+    /* Context ids must be unique across both context switches and remote invalidations. */
+    static uint32_t next;
+    uint32_t id;
+
+    do {
+        id = qatomic_fetch_inc(&next) + 1;
+    } while (id == 0);
+    jc->ibtc_id = id;
+    jc->ibtc_inval = qatomic_read(&jc->bank->ibtc_inval);
+    qatomic_set(&cpu->neg.ibtc_ctx, id);
+}
+
+/*
  * Called by generic code at e.g. cpu reset after cpu creation,
  * therefore we must be prepared to allocate the jump cache.
  */
