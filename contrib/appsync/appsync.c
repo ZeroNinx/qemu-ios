@@ -1,4 +1,4 @@
-// Light Touch AppSync: process-local installation hooks for iOS 2.x-6.x.
+// Light Touch AppSync: process-local installation hooks for iOS 2.x-10.x.
 // Injected only into installd or mobile_installation_proxy. Symbol-bound dyld
 // interposition preserves original signing information and valid certificates;
 // the legacy fallback supplies the two fields required by verify_signer_identity.
@@ -280,6 +280,7 @@ static void signature_info(CFStringRef path, CFStringRef *ident, CFTypeRef *ents
     if (!bundle_signature_info(file, ident, ents)) executable_signature_info(path, ident, ents);
 }
 
+#include "appsync_ios8.h"
 #include "appsync_ios10.h"
 
 static int as_MISValidateSignatureAndCopyInfo(void *path, void *options,
@@ -379,8 +380,8 @@ static int as_csops(int pid, unsigned int ops, void *useraddr, unsigned long use
 
 // iOS 10: the weak LC_LOAD_DYLIB FirmwareKit gives installd and amfid; their own imports are pointed here.
 #ifndef APPSYNC_TEST
-__attribute__((constructor)) static void as_ios10_bind(void) {
-    if (!as_ios10() || !(in_installd() || in_amfid())) return;
+__attribute__((constructor)) static void as_bind(void) {
+    if (!as_needs_rebind() || !(in_installd() || in_amfid())) return;
     int mis = as_rebind("_MISValidateSignatureAndCopyInfo", (const void *)as_MISValidateSignatureAndCopyInfo);
     int sec = 0, cs = 0;
     if (in_installd()) {

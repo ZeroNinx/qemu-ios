@@ -1,7 +1,7 @@
 # AppSync: automatic decrypted-app installation
 
 One fat armv6+armv7 dylib, injected only into the **installation service**, lets
-compatible decrypted IPAs install on emulated iOS 2.x-6.x. Symbols are resolved
+compatible decrypted IPAs install on emulated iOS 2.x-10.x. Symbols are resolved
 by name; no firmware-specific offsets, Substrate installation, user-selected
 hook, or third-party package installation is needed.
 
@@ -19,6 +19,10 @@ The helpers remain automatic preparation artifacts. Rebuild devices to get this
 behavior; an existing image may still contain its earlier shared-cache patch.
 The historical `imgtools/appsync_cachepatch.py` inspector is retired (see git
 history at 5508b504b8); preparation never invoked it for AppSync.
+
+## iOS 8 (the iPhone 5, 8.4 12H143)
+
+Launchd insertion does not reach installd on this build. FirmwareKit appends a weak `LC_LOAD_DYLIB` to installd only. The constructor rebinds its MIS and Security imports, so the original-first hooks below run without Substrate. amfid and older systems keep their existing paths.
 
 ## iOS 10 (the iPhone 5, 10.3.4 14G61)
 
