@@ -566,6 +566,7 @@ typedef struct {
     uint32_t next_query, active_query;
     GLESQuery *deleted_query; /* an active query outlives deletion of its name */
     uint32_t clip_enabled; /* APPLE shader clip planes, independent of ES1 fixed planes */
+    GLfloat poly_factor, poly_units; /* guest values before SGX render-state encoding */
 #if !defined(GLES_HOST_EAGL) || defined(GLES_HOST_ANGLE) || defined(GLES_HOST_EGL)
     CGLContextObj cgl;
 #endif
@@ -891,20 +892,19 @@ static GLESHost gh_legacy;
 static GLESHost *gh_current = &gh_legacy;
 /* t_call and t_present summed over every sharegroup, for gles_host_prof(). */
 static uint64_t gles_prof_call_ns, gles_prof_present_ns;
-/* The A6's renderer features (s5l8950.c, gles_host_set_a6): framebuffer fetch reported to the shim, CoreAnimation
- * layers in native shared renderbuffers. Off, every other board renders as it was qualified. One flag for both
- * builds of this file: the ANGLE one (gles-host-angle.c) reads the CGL one's. */
+/* The ANGLE and CGL builds of this file share the board's GPU selection. */
 #ifndef GLES_HOST_ANGLE
-bool gles_host_a6;
+GLESGuestGPU gles_host_gpu;
 
-void gles_host_set_a6(bool on)
+void gles_host_set_gpu(GLESGuestGPU gpu)
 {
-    gles_host_a6 = on;
+    gles_host_gpu = gpu;
 }
 #else
-extern bool gles_host_a6;
+extern GLESGuestGPU gles_host_gpu;
 #endif
-#define gles_a6 gles_host_a6
+#define gles_a6 (gles_host_gpu == GLES_GPU_SGX543)
+#define gles_sgx (gles_host_gpu != GLES_GPU_MBX)
 #define gh (*gh_current)
 
 /*
@@ -5655,6 +5655,26 @@ static float gles_f(uint32_t bits)
 {
     union { uint32_t u; float f; } c = { .u = bits };
     return c.f;
+}
+
+/* SGX535 and SGX543 round both polygon offset fields away from zero and
+ * saturate them to signed five-bit integers when building render state.
+ * GLEngine keeps the original floats for glGet and context saves. */
+static GLfloat gles_sgx_offset(GLfloat value)
+{
+    GLfloat rounded = copysignf(ceilf(fabsf(value)), value);
+    return CLAMP(rounded, -16.0f, 15.0f);
+}
+
+static void gles_polygon_offset(GLfloat factor, GLfloat units)
+{
+    if (gles_sgx) {
+        gh.poly_factor = factor;
+        gh.poly_units = units;
+        factor = gles_sgx_offset(factor);
+        units = gles_sgx_offset(units);
+    }
+    glPolygonOffset(factor, units);
 }
 
 /* ------------------------------------------------------- buffer objects ---- */
@@ -11070,6 +11090,15 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
         case GL_NUM_COMPRESSED_TEXTURE_FORMATS:
             v.i[0] = gles_compressed_count();
             break;
+        case GL_POLYGON_OFFSET_FACTOR: case GL_POLYGON_OFFSET_UNITS: {
+            if (!gles_sgx) goto forward;
+            GLfloat value = pname == GL_POLYGON_OFFSET_FACTOR ? gh.poly_factor : gh.poly_units;
+            emulated = false;
+            if (boolean) v.b[0] = value != 0;
+            else if (floating) v.f[0] = value;
+            else v.i[0] = (GLint)lrintf(value);
+            break;
+        }
         case GL_PACK_ALIGNMENT:
             v.i[0] = gh.pack_alignment ? gh.pack_alignment : 4;
             break;
@@ -11889,7 +11918,7 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
         glPointSize(gles_f(a[0]));
         return 0;
     case GLES_SLOT_POLYGON_OFFSET:
-        glPolygonOffset(gles_f(a[0]), gles_f(a[1]));
+        gles_polygon_offset(gles_f(a[0]), gles_f(a[1]));
         return 0;
     case GLES_SLOT_STENCIL_FUNC:
         glStencilFunc(a[0], a[1], a[2]);
@@ -11937,7 +11966,7 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
         glPointSize(gles_x(a[0]));
         return 0;
     case GLES_SLOT_POLYGON_OFFSETX:
-        glPolygonOffset(gles_x(a[0]), gles_x(a[1]));
+        gles_polygon_offset(gles_x(a[0]), gles_x(a[1]));
         return 0;
     case GLES_SLOT_ROTATEX:
         glRotatef(gles_x(a[0]), gles_x(a[1]), gles_x(a[2]), gles_x(a[3]));

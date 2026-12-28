@@ -294,8 +294,13 @@ static void snap_capture_gl(GLESCtxGL *s)
             if (snap_shaders()) glGetIntegerv(b[i], &s->st[1][i]);
         }
     }
-    glGetFloatv(GL_POLYGON_OFFSET_FACTOR, &s->poly_factor);
-    glGetFloatv(GL_POLYGON_OFFSET_UNITS, &s->poly_units);
+    if (gles_sgx) {
+        s->poly_factor = gh.poly_factor;
+        s->poly_units = gh.poly_units;
+    } else {
+        glGetFloatv(GL_POLYGON_OFFSET_FACTOR, &s->poly_factor);
+        glGetFloatv(GL_POLYGON_OFFSET_UNITS, &s->poly_units);
+    }
     glGetFloatv(GL_LINE_WIDTH, &s->line_width);
     glGetFloatv(GL_SAMPLE_COVERAGE_VALUE, &s->sample_cov);
     snap_drain("capture: common state");
@@ -524,7 +529,7 @@ static void snap_apply_gl(const GLESCtxGL *s, bool loading)
     glDepthFunc(s->depth_func);
     glCullFace(s->cull_mode);
     glFrontFace(s->front_face);
-    glPolygonOffset(s->poly_factor, s->poly_units);
+    gles_polygon_offset(s->poly_factor, s->poly_units);
     glLineWidth(s->line_width);
     glSampleCoverage(s->sample_cov, s->sample_inv);
     snap_drain("apply: common state");

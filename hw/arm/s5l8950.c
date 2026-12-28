@@ -2034,7 +2034,7 @@ static void a6_init(MachineState *machine)
     MemoryRegion *memory = get_system_memory();
     DeviceState *modem_uart = NULL;
     s->restore_fd = -1;
-    gles_host_set_a6(true);
+    gles_host_set_gpu(GLES_GPU_SGX543);
     /* Inline TLB shootdown measured on this board (docs/PERFORMANCE.md in the app repo). */
     tlb_shootdown_board = true;
     {

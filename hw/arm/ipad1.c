@@ -1331,6 +1331,7 @@ static void ipad1_init(MachineState *machine)
     int i;
 
     s->board = IPAD1_MACHINE_GET_CLASS(s)->board;
+    gles_host_set_gpu(GLES_GPU_SGX535);
     if (g_strcmp0(getenv("IT_CAMERA"), "1") == 0) {   /* camera=on for a session the app starts (no camera= yet) */
         s->camera = true;
     }

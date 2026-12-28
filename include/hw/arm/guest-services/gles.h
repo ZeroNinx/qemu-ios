@@ -385,12 +385,12 @@ static inline const char *gles_id_name(uint32_t id)
  */
 #define GLES_OP_BATCH                   (GLES_OP_BASE + 9)
 /* Optional implemented renderer features. Unknown on older cores => no bits. The host answers bits only for the
- * iPhone 5 (gles_host_set_a6). */
+ * iPhone 5 (SGX543). */
 #define GLES_OP_CAPABILITIES            (GLES_OP_BASE + 10)
 #define GLES_CAP_FRAMEBUFFER_FETCH      1u
 /* The A6's shim behavior (contrib/gles-public/opengles.c): OES_mapbuffer and EXT_map_buffer_range advertised, the
  * stock engine's thread slot published so cached callers (VectorKit, CoreImage) dispatch, and a glFinish before each
- * APPLE_sync fence. A host without them (every other board's: gles_host_set_a6) keeps the shim as those boards were qualified with. */
+ * APPLE_sync fence. A host without them (every other board) keeps the shim as those boards were qualified with. */
 #define GLES_CAP_MAP_BUFFER             2u
 #define GLES_CAP_NATIVE_DISPATCH        4u
 #define GLES_CAP_FENCE_FINISH           8u
@@ -486,8 +486,11 @@ bool gles_host_debug(void);
  * VGA dirty bits of every surface page it checks (its own write-backs included), so a display
  * model that scans such pages out through the dirty log compares this too, or misses frames. */
 uint64_t gles_host_ram_gen(uint64_t addr, uint64_t len);
-/* The A6's renderer features, on the machine that calls it (s5l8950.c) */
-void gles_host_set_a6(bool on);
+/* Boards with an SGX select it at initialization. Earlier boards use the MBX. */
+typedef enum GLESGuestGPU {
+    GLES_GPU_MBX, GLES_GPU_SGX535, GLES_GPU_SGX543,
+} GLESGuestGPU;
+void gles_host_set_gpu(GLESGuestGPU gpu);
 #endif
 
 #endif /* HW_ARM_GUEST_SERVICES_GLES_H */

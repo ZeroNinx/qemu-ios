@@ -743,6 +743,7 @@ static void s5l8920_init(MachineState *machine)
     int i;
 
     s->board = S5L8920_MACHINE_GET_CLASS(s)->board;
+    gles_host_set_gpu(GLES_GPU_SGX535);
     if (!s->kboot_path) {
         error_report("s5l8920: kboot= is required");
         exit(1);

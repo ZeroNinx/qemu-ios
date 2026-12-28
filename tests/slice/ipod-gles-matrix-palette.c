@@ -23,6 +23,7 @@
  */
 #include "ipod-gles.h"
 static int gles_strict;
+static bool gles_sgx;
 static uint64_t gles_t(void) { return 0; }
 static const GLint gles_compressed_formats[] = { 0 };
 static uint8_t guest[0x1000];
