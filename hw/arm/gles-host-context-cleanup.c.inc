@@ -15,7 +15,7 @@ static void gles_context_delete_objects(GLESHost *state)
 #else
     CGLSetCurrentContext(state->cgl);
 #endif
-#if !defined(GLES_HOST_EAGL) && !defined(GLES_HOST_ANGLE)
+#if !defined(GLES_HOST_EAGL) || defined(GLES_HOST_EGL_ES)
     gles_queries_free(state);
 #endif
     glDeleteFramebuffersEXT(1, &state->fbo);

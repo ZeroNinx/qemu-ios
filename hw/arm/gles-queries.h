@@ -1,11 +1,54 @@
-/* Context-local ES occlusion queries backed by desktop GPU sample queries. */
+/* Context-local occlusion queries. Android links GLESv2, so resolve the
+ * ES3 or EXT entry points through the selected EGL provider. */
+#ifdef GLES_HOST_EGL_ES
+static PFNGLGENQUERIESPROC gles_es_gen_queries;
+static PFNGLDELETEQUERIESPROC gles_es_delete_queries;
+static PFNGLBEGINQUERYPROC gles_es_begin_query;
+static PFNGLENDQUERYPROC gles_es_end_query;
+static PFNGLGETQUERYOBJECTUIVPROC gles_es_query_result;
+
+static bool gles_native_queries_ready(void)
+{
+    static int ready = -1;
+
+    if (gh.api_version != 2)
+        return false;
+    if (ready < 0) {
+        const char *version = (const char *)glGetString(GL_VERSION);
+        bool core = version && strstr(version, "OpenGL ES 3");
+
+        if (!core && !gles_native_extension((const char *)glGetString(GL_EXTENSIONS),
+                                            "GL_EXT_occlusion_query_boolean"))
+            return false;
+        gles_es_gen_queries = (PFNGLGENQUERIESPROC)eglGetProcAddress(core ? "glGenQueries" : "glGenQueriesEXT");
+        gles_es_delete_queries = (PFNGLDELETEQUERIESPROC)eglGetProcAddress(
+            core ? "glDeleteQueries" : "glDeleteQueriesEXT");
+        gles_es_begin_query = (PFNGLBEGINQUERYPROC)eglGetProcAddress(core ? "glBeginQuery" : "glBeginQueryEXT");
+        gles_es_end_query = (PFNGLENDQUERYPROC)eglGetProcAddress(core ? "glEndQuery" : "glEndQueryEXT");
+        gles_es_query_result = (PFNGLGETQUERYOBJECTUIVPROC)eglGetProcAddress(
+            core ? "glGetQueryObjectuiv" : "glGetQueryObjectuivEXT");
+        ready = gles_es_gen_queries && gles_es_delete_queries && gles_es_begin_query &&
+                gles_es_end_query && gles_es_query_result;
+    }
+    return ready;
+}
+#define glGenQueries gles_es_gen_queries
+#define glDeleteQueries gles_es_delete_queries
+#define glBeginQuery gles_es_begin_query
+#define glEndQuery gles_es_end_query
+#define glGetQueryObjectuiv gles_es_query_result
+#define gles_query_error gles_native_driver_error
+#else
+#define gles_query_error glGetError
+#endif
+
 static bool gles_query_boolean(GLenum target)
 {
     return target == 0x8c2f || target == 0x8d6a;
 }
 static bool gles_query_target(GLenum target)
 {
-    return gles_query_boolean(target) || target == GL_SAMPLES_PASSED;
+    return gles_query_boolean(target) || target == GLES_QUERY_HOST_TARGET;
 }
 static GLuint gles_query_combine(GLESQuery *query, GLuint value)
 {
@@ -28,7 +71,7 @@ static void gles_query_pause(void)
     GLESQuery *q = gles_query_active();
     if (q) {
         GLuint value = 0;
-        glEndQuery(GL_SAMPLES_PASSED);
+        glEndQuery(GLES_QUERY_HOST_TARGET);
         glGetQueryObjectuiv(q->host, GL_QUERY_RESULT, &value);
         q->partial = gles_query_combine(q, value);
     }
@@ -37,10 +80,14 @@ static void gles_query_resume(void)
 {
     GLESQuery *q = gles_query_active();
     if (q)
-        glBeginQuery(GL_SAMPLES_PASSED, q->host);
+        glBeginQuery(GLES_QUERY_HOST_TARGET, q->host);
 }
 static int64_t gles_query_call(CPUState *cpu, uint32_t slot, const uint32_t *a)
 {
+#ifdef GLES_HOST_EGL_ES
+    if (!gles_native_queries_ready())
+        return gles_reject(GL_INVALID_OPERATION);
+#endif
     if (!gh.queries)
         gh.queries =
             g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_free);
@@ -76,8 +123,12 @@ static int64_t gles_query_call(CPUState *cpu, uint32_t slot, const uint32_t *a)
             return gles_reject(GL_OUT_OF_MEMORY);
         g_autofree GLuint *ids = g_new0(GLuint, n), *hosts = g_new0(GLuint, n);
         gles_query_pause();
+#ifdef GLES_HOST_EGL_ES
+        /* Keep earlier guest errors out of the host allocation result. */
+        gles_native_save_errors();
+#endif
         glGenQueries(n, hosts);
-        GLenum error = glGetError();
+        GLenum error = gles_query_error();
         gles_query_resume();
         if (error)
             return gles_reject(error);
@@ -110,8 +161,11 @@ static int64_t gles_query_call(CPUState *cpu, uint32_t slot, const uint32_t *a)
         if (!query || gh.active_query ||
             (query->target && query->target != a[0]))
             return gles_reject(GL_INVALID_OPERATION);
-        glBeginQuery(GL_SAMPLES_PASSED, query->host);
-        GLenum error = glGetError();
+#ifdef GLES_HOST_EGL_ES
+        gles_native_save_errors();
+#endif
+        glBeginQuery(GLES_QUERY_HOST_TARGET, query->host);
+        GLenum error = gles_query_error();
         if (error)
             return gles_reject(error);
         query->target = a[0];
@@ -128,7 +182,7 @@ static int64_t gles_query_call(CPUState *cpu, uint32_t slot, const uint32_t *a)
         query = gles_query_active();
         if (!query || query->target != a[0])
             return gles_reject(GL_INVALID_OPERATION);
-        glEndQuery(GL_SAMPLES_PASSED);
+        glEndQuery(GLES_QUERY_HOST_TARGET);
         query->ended = true;
         gh.active_query = 0;
         if (gh.deleted_query) {
@@ -146,10 +200,12 @@ static int64_t gles_query_call(CPUState *cpu, uint32_t slot, const uint32_t *a)
             query = gles_query_active();
             if (query && query->target == a[0])
                 value = gh.active_query;
+#ifndef GLES_HOST_EGL_ES
         } else if (a[1] == GL_QUERY_COUNTER_BITS) {
             GLint bits = 0;
             glGetQueryiv(GL_SAMPLES_PASSED, GL_QUERY_COUNTER_BITS, &bits);
             value = gles_query_boolean(a[0]) ? !!bits : bits;
+#endif
         } else
             return gles_reject(GL_INVALID_ENUM);
         return gles_es2_write(cpu, a[2], &value, 4) ? 0 : -1;
@@ -178,7 +234,7 @@ static void gles_queries_free(GLESHost *host)
     if (!host->queries)
         return;
     if (host->active_query)
-        glEndQuery(GL_SAMPLES_PASSED);
+        glEndQuery(GLES_QUERY_HOST_TARGET);
     if (host->deleted_query) {
         glDeleteQueries(1, &host->deleted_query->host);
         g_free(host->deleted_query);

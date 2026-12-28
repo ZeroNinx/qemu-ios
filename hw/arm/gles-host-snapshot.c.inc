@@ -2333,32 +2333,16 @@ static uint32_t snap_get_tables(SnapR *r, GHashTable *buffers, GHashTable *surfa
 
 /* Queries are context-local. Ended results are materialized; an active query
  * is split at the snapshot boundary and its partial result is accumulated. */
-#ifdef GLES_HOST_EGL_ES
-/* The native ES backend has no occlusion queries (gles_query_* are the desktop's). */
-static void snap_put_queries(SnapW *w, GLESHost *h)
-{
-    sw32(w, 0);
-    sw32(w, 0);
-    sw32(w, 0);
-}
-static void snap_get_queries(SnapR *r, GLESHost *h)
-{
-    sr32(r);
-    sr32(r);
-    if (sr32(r)) r->bad = true;
-}
-static void snap_restore_queries(GLESHost *h) {}
-#else
 static void snap_put_query(SnapW *w, GLESHost *h, uint32_t id, GLESQuery *q, bool deleted)
 {
     GLuint result=0;
-    if(h->active_query==id)glEndQuery(GL_SAMPLES_PASSED);
+    if(h->active_query==id)glEndQuery(GLES_QUERY_HOST_TARGET);
     if(q->begun) {
         if(q->restored)result=q->saved;
         else {glGetQueryObjectuiv(q->host,GL_QUERY_RESULT,&result);result=gles_query_combine(q,result);}
     }
     sw32(w,id);sw32(w,q->target);sw32(w,q->begun);sw32(w,q->ended);sw32(w,result);sw32(w,deleted);
-    if(h->active_query==id){q->partial=result;glBeginQuery(GL_SAMPLES_PASSED,q->host);}
+    if(h->active_query==id){q->partial=result;glBeginQuery(GLES_QUERY_HOST_TARGET,q->host);}
 }
 static void snap_put_queries(SnapW *w, GLESHost *h)
 {
@@ -2374,6 +2358,7 @@ static void snap_get_queries(SnapR *r, GLESHost *h)
 {
     h->next_query=sr32(r);h->active_query=sr32(r);uint32_t n=sr32(r);
     if(n>16385){r->bad=true;return;}
+    if(!n){if(h->active_query)r->bad=true;return;}
     h->queries=g_hash_table_new_full(g_direct_hash,g_direct_equal,NULL,g_free);
     for(uint32_t i=0;i<n&&!r->bad;i++) {
         uint32_t id=sr32(r);GLESQuery *q=g_new0(GLESQuery,1);
@@ -2394,9 +2379,8 @@ static void snap_restore_queries(GLESHost *h)
     GHashTableIter it;gpointer value;g_hash_table_iter_init(&it,h->queries);
     while(g_hash_table_iter_next(&it,NULL,&value)){GLESQuery *q=value;glGenQueries(1,&q->host);}
     GLESQuery *active=h->deleted_query?h->deleted_query:g_hash_table_lookup(h->queries,GUINT_TO_POINTER(h->active_query));
-    if(active){if(h->deleted_query)glGenQueries(1,&active->host);active->partial=active->saved;active->restored=false;glBeginQuery(GL_SAMPLES_PASSED,active->host);}
+    if(active){if(h->deleted_query)glGenQueries(1,&active->host);active->partial=active->saved;active->restored=false;glBeginQuery(GLES_QUERY_HOST_TARGET,active->host);}
 }
-#endif
 
 /* Save one context: its own fields, and when it is the context that carries
  * its namespace's objects, those too. Leaves its GL state as it found it. */
@@ -2701,6 +2685,14 @@ static bool gles_snapshot_load(const uint8_t *p, size_t n)
         snap_rebuild_host(h, version);
         snap_apply_gl(&s, true);
         snap_apply_units(&s, nbias, bias);
+#ifdef GLES_HOST_EGL_ES
+        if (h->queries && !gles_native_queries_ready()) {
+            g_clear_pointer(&h->queries, g_hash_table_destroy);
+            g_clear_pointer(&h->deleted_query, g_free);
+            r.bad = true;
+            break;
+        }
+#endif
         snap_restore_queries(h);
     }
     if (!r.bad) {

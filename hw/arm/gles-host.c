@@ -525,6 +525,13 @@ typedef struct {
     GHashTable *sso_pairs;      /* pipeline program pairs -> GLESSsoPair, the host programs that draw them */
 } GLESGroup;
 
+/* Native ES exposes visibility, while desktop GL can also count samples. */
+#ifdef GLES_HOST_EGL_ES
+#define GLES_QUERY_HOST_TARGET GL_ANY_SAMPLES_PASSED
+#else
+#define GLES_QUERY_HOST_TARGET GL_SAMPLES_PASSED
+#endif
+
 typedef struct {
     GLuint host;
     GLenum target;
@@ -9359,7 +9366,7 @@ static bool gles_program_uniform(CPUState *cpu, uint32_t slot, uint32_t argc,
     return true;
 }
 
-#if !defined(GLES_HOST_EAGL) && !defined(GLES_HOST_ANGLE)
+#if !defined(GLES_HOST_EAGL) || defined(GLES_HOST_EGL_ES)
 #include "gles-queries.h"
 #endif
 
@@ -9407,7 +9414,7 @@ static bool gles_es2_call(CPUState *cpu, uint32_t slot, uint32_t argc,
     g_autofree void *v = NULL;
     uint32_t i, a[10] = { 0 };
 
-#if !defined(GLES_HOST_EAGL) && !defined(GLES_HOST_ANGLE)
+#if !defined(GLES_HOST_EAGL) || defined(GLES_HOST_EGL_ES)
     if (slot >= 634 && slot <= 641) { *r = gles_query_call(cpu,slot,ga); return true; }
 #endif
     if (gles_program_uniform(cpu, slot, argc, ga, r)) {
